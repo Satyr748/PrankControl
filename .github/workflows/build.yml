@@ -1,5 +1,5 @@
 
-name: Build PrankControl client mod (Minecraft 1.21.x)
+name: Build PrankControl - Minecraft 1.21.6 to 1.21.11
 
 on:
   push:
@@ -17,12 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         minecraft:
-          - '1.21'
-          - '1.21.1'
-          - '1.21.2'
-          - '1.21.3'
-          - '1.21.4'
-          - '1.21.5'
           - '1.21.6'
           - '1.21.7'
           - '1.21.8'
@@ -51,13 +45,17 @@ jobs:
           MC_VERSION: ${{ matrix.minecraft }}
         run: |
           python - <<'PY'
-          import json, os, urllib.request, xml.etree.ElementTree as ET
+          import json
+          import os
+          import urllib.request
+          import xml.etree.ElementTree as ET
           import urllib.parse
 
           mc = os.environ['MC_VERSION']
           headers = {'User-Agent': 'PrankControl/1.2.0'}
 
           yarn_url = 'https://maven.fabricmc.net/net/fabricmc/yarn/maven-metadata.xml'
+
           with urllib.request.urlopen(yarn_url, timeout=30) as r:
               root = ET.fromstring(r.read())
 
@@ -67,7 +65,9 @@ jobs:
           ]
 
           prefix = mc + '+build.'
-          candidates = [v for v in versions if v.startswith(prefix)]
+          candidates = [
+              v for v in versions if v.startswith(prefix)
+          ]
 
           if not candidates:
               raise SystemExit(f'Keine Yarn-Mappings für {mc}')
@@ -116,7 +116,10 @@ jobs:
               out.write(f'loader={loader}\n')
               out.write(f'fabric_api={fabric_api}\n')
 
-          print(f'Minecraft={mc}; Yarn={yarn}; Loader={loader}; Fabric API={fabric_api}')
+          print(f'Minecraft={mc}')
+          print(f'Yarn={yarn}')
+          print(f'Loader={loader}')
+          print(f'Fabric API={fabric_api}')
           PY
 
       - name: Mod bauen
@@ -128,7 +131,7 @@ jobs:
           -Pfabric_api_version='${{ steps.versions.outputs.fabric_api }}'
           -Parchives_base_name='prankcontrol-${{ matrix.minecraft }}'
 
-      - name: JAR hochladen
+      - name: Fertige JAR hochladen
         uses: actions/upload-artifact@v7
         with:
           name: prankcontrol-minecraft-${{ matrix.minecraft }}
