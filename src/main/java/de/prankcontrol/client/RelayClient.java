@@ -1,8 +1,8 @@
+
 package de.prankcontrol.client;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.session.Session;
 
@@ -10,7 +10,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
-
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -23,101 +22,73 @@ public final class RelayClient {
         .build();
 
     private static volatile WebSocket socket;
+    private static final AtomicBoolean connecting = new AtomicBoolean(false);
+    private static final AtomicLong generation = new AtomicLong(0);
 
-    private static final AtomicBoolean connecting =
-        new AtomicBoolean(false);
-
-    private static final AtomicLong connectionGeneration =
-        new AtomicLong(0);
-
-    private RelayClient() {
-    }
+    private RelayClient() {}
 
     public static boolean isConnectedOrConnecting() {
-
         WebSocket current = socket;
-
         return connecting.get()
             || (current != null && !current.isOutputClosed());
     }
 
     public static synchronized void connect(String endpoint) {
+        if (!PrankControlClient.isEnabled()
+            || endpoint == null || endpoint.isBlank()) return;
 
-        if (!PrankControlClient.getConfig().enabled
-            || endpoint == null
-            || endpoint.isBlank()) {
-            return;
-        }
+        if (isConnectedOrConnecting()) return;
+        if (!connecting.compareAndSet(false, true)) return;
 
-        WebSocket current = socket;
-
-        if (current != null && !current.isOutputClosed()) {
-            return;
-        }
-
-        if (!connecting.compareAndSet(false, true)) {
-            return;
-        }
-
-        final long generation = connectionGeneration.get();
+        long currentGeneration = generation.get();
 
         try {
-
-            URI uri = URI.create(endpoint);
-
             HTTP.newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(8))
-                .buildAsync(uri, new WebSocket.Listener() {
+                .buildAsync(URI.create(endpoint), new WebSocket.Listener() {
 
-                    private final StringBuilder fragments =
-                        new StringBuilder();
+                    private final StringBuilder fragments = new StringBuilder();
 
                     @Override
-                    public void onOpen(WebSocket webSocket) {
-
-                        if (generation != connectionGeneration.get()
-                            || !PrankControlClient.getConfig().enabled) {
-
-                            webSocket.sendClose(
+                    public void onOpen(WebSocket ws) {
+                        if (currentGeneration != generation.get()
+                            || !PrankControlClient.isEnabled()) {
+                            ws.sendClose(
                                 WebSocket.NORMAL_CLOSURE,
-                                "PrankControl is not enabled"
+                                "Disabled"
                             );
-
                             connecting.set(false);
                             return;
                         }
 
-                        socket = webSocket;
+                        socket = ws;
                         connecting.set(false);
 
-                        String playerName = "Minecraft-Spieler";
-
+                        String name = "Minecraft-Spieler";
                         try {
                             Session session =
                                 MinecraftClient.getInstance().getSession();
-
-                            playerName = session.getUsername();
-
-                        } catch (Exception ignored) {
-                            // Generic name if session information is unavailable.
-                        }
+                            name = session.getUsername();
+                        } catch (Exception ignored) {}
 
                         JsonObject hello = new JsonObject();
-
                         hello.addProperty("type", "hello");
-                        hello.addProperty("name", playerName);
+                        hello.addProperty("name", name);
 
-                        webSocket.sendText(hello.toString(), true);
-                        webSocket.request(1);
+                        ws.sendText(hello.toString(), true);
+                        ws.request(1);
+
+                        System.out.println(
+                            "[PrankControl] Relay verbunden."
+                        );
                     }
 
                     @Override
                     public CompletionStage<?> onText(
-                        WebSocket webSocket,
+                        WebSocket ws,
                         CharSequence data,
                         boolean last
                     ) {
-
                         fragments.append(data);
 
                         if (last) {
@@ -125,123 +96,104 @@ public final class RelayClient {
                             fragments.setLength(0);
                         }
 
-                        webSocket.request(1);
-
+                        ws.request(1);
                         return CompletableFuture.completedFuture(null);
                     }
 
                     @Override
                     public CompletionStage<?> onClose(
-                        WebSocket webSocket,
-                        int statusCode,
+                        WebSocket ws,
+                        int status,
                         String reason
                     ) {
-
-                        if (socket == webSocket) {
-                            socket = null;
-                        }
-
-                        if (generation == connectionGeneration.get()) {
+                        if (socket == ws) socket = null;
+                        if (currentGeneration == generation.get()) {
                             connecting.set(false);
                         }
-
                         return CompletableFuture.completedFuture(null);
                     }
 
                     @Override
-                    public void onError(
-                        WebSocket webSocket,
-                        Throwable error
-                    ) {
-
-                        if (socket == webSocket) {
-                            socket = null;
-                        }
-
-                        if (generation == connectionGeneration.get()) {
+                    public void onError(WebSocket ws, Throwable error) {
+                        if (socket == ws) socket = null;
+                        if (currentGeneration == generation.get()) {
                             connecting.set(false);
                         }
 
                         System.err.println(
-                            "[PrankControl] Relay nicht erreichbar; Minecraft läuft normal weiter: "
+                            "[PrankControl] Relay-Fehler: "
                             + error.getMessage()
                         );
                     }
                 })
-                .whenComplete((webSocket, error) -> {
-
+                .whenComplete((ws, error) -> {
                     if (error != null
-                        && generation == connectionGeneration.get()) {
-
+                        && currentGeneration == generation.get()) {
                         connecting.set(false);
-
-                        System.err.println(
-                            "[PrankControl] Relay nicht erreichbar; Minecraft läuft normal weiter: "
-                            + error.getMessage()
-                        );
                     }
                 });
 
-        } catch (Exception exception) {
-
+        } catch (Exception error) {
             connecting.set(false);
-
             System.err.println(
-                "[PrankControl] Relay-Verbindung übersprungen; Minecraft läuft normal weiter: "
-                + exception.getMessage()
+                "[PrankControl] Verbindung fehlgeschlagen: "
+                + error.getMessage()
             );
         }
     }
 
     private static void handleMessage(String raw) {
-
         try {
-
-            if (!PrankControlClient.getConfig().enabled) {
-                return;
-            }
+            if (!PrankControlClient.isEnabled()) return;
 
             JsonObject message =
                 JsonParser.parseString(raw).getAsJsonObject();
 
             if (!message.has("type")
-                || !"action".equals(message.get("type").getAsString())) {
-                return;
-            }
+                || !"action".equals(
+                    message.get("type").getAsString()
+                )) return;
 
-            if (!message.has("action")) {
-                return;
-            }
+            if (!message.has("action")) return;
 
             String action = message.get("action").getAsString();
 
-            if ("black_screen".equals(action)) {
+            switch (action) {
 
-                PrankControlClient.openBlackScreen();
+                case "black_screen" ->
+                    PrankControlClient.openBlackScreen();
 
-            } else if ("clear_screen".equals(action)) {
+                case "freeze_frame" -> {
+                    System.out.println(
+                        "[PrankControl] Standbild-Befehl empfangen."
+                    );
+                    PrankControlClient.openFreezeFrame();
+                }
 
-                PrankControlClient.closeBlackScreen();
+                case "clear_screen" ->
+                    PrankControlClient.closeActiveEffect();
+
+                default ->
+                    System.out.println(
+                        "[PrankControl] Unbekannte Aktion ignoriert."
+                    );
             }
 
-        } catch (Exception exception) {
-
+        } catch (Exception error) {
             System.err.println(
-                "[PrankControl] Ungültige Relay-Nachricht ignoriert."
+                "[PrankControl] Nachricht konnte nicht verarbeitet werden."
             );
         }
     }
 
     public static synchronized void disconnect() {
-
-        connectionGeneration.incrementAndGet();
+        generation.incrementAndGet();
         connecting.set(false);
 
         WebSocket current = socket;
         socket = null;
 
         if (current != null && !current.isOutputClosed()) {
-
             current.sendClose(
                 WebSocket.NORMAL_CLOSURE,
                 "Player disabled PrankControl"
