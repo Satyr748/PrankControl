@@ -1,3 +1,4 @@
+
 package de.prankcontrol.client;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -12,7 +13,6 @@ import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 
 public final class PrankControlClient implements ClientModInitializer {
     private static PrankConfig config;
@@ -23,7 +23,10 @@ public final class PrankControlClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         config = PrankConfig.load();
-        settingsKey = KeyBindingHelper.registerKeyBinding(createSettingsKey());
+
+        settingsKey = KeyBindingHelper.registerKeyBinding(
+            createSettingsKey()
+        );
 
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             firstPromptPending = !config.asked;
@@ -34,13 +37,18 @@ public final class PrankControlClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (firstPromptPending && client.currentScreen instanceof TitleScreen) {
+            if (firstPromptPending &&
+                client.currentScreen instanceof TitleScreen) {
                 firstPromptPending = false;
-                client.setScreen(new PrankConsentScreen(client.currentScreen));
+                client.setScreen(
+                    new PrankConsentScreen(client.currentScreen)
+                );
             }
 
             while (settingsKey.wasPressed()) {
-                client.setScreen(new PrankConsentScreen(client.currentScreen));
+                client.setScreen(
+                    new PrankConsentScreen(client.currentScreen)
+                );
             }
 
             if (config.asked && config.enabled) {
@@ -60,45 +68,35 @@ public final class PrankControlClient implements ClientModInitializer {
     }
 
     private static KeyBinding createSettingsKey() {
-        try {
-            Constructor<KeyBinding> legacy = KeyBinding.class.getConstructor(
-                String.class,
-                InputUtil.Type.class,
-                int.class,
-                String.class
-            );
+        for (Constructor<?> constructor :
+                KeyBinding.class.getConstructors()) {
 
-            return legacy.newInstance(
-                "key.prankcontrol.open_settings",
-                InputUtil.Type.KEYSYM,
-                GLFW.GLFW_KEY_P,
-                "category.prankcontrol"
-            );
+            Class<?>[] params = constructor.getParameterTypes();
 
-        } catch (NoSuchMethodException ignored) {
+            if (params.length != 4
+                || params[0] != String.class
+                || params[1] != InputUtil.Type.class
+                || params[2] != int.class) {
+                continue;
+            }
+
             try {
-                Class<?> categoryClass = Class.forName(
-                    "net.minecraft.client.option.KeyBinding$Category"
-                );
+                Object category;
 
-                Method categoryFactory = categoryClass.getMethod(
-                    "create",
-                    Identifier.class
-                );
+                if (params[3] == String.class) {
+                    // Minecraft 1.21.x mit alter Kategorie
+                    category = "category.prankcontrol";
+                } else {
+                    // Neuere Kategorie ohne hart codierte Klassennamen
+                    Constructor<?> categoryConstructor =
+                        params[3].getConstructor(Identifier.class);
 
-                Object category = categoryFactory.invoke(
-                    null,
-                    Identifier.of("prankcontrol", "settings")
-                );
+                    category = categoryConstructor.newInstance(
+                        Identifier.of("prankcontrol", "settings")
+                    );
+                }
 
-                Constructor<KeyBinding> modern = KeyBinding.class.getConstructor(
-                    String.class,
-                    InputUtil.Type.class,
-                    int.class,
-                    categoryClass
-                );
-
-                return modern.newInstance(
+                return (KeyBinding) constructor.newInstance(
                     "key.prankcontrol.open_settings",
                     InputUtil.Type.KEYSYM,
                     GLFW.GLFW_KEY_P,
@@ -106,12 +104,16 @@ public final class PrankControlClient implements ClientModInitializer {
                 );
 
             } catch (ReflectiveOperationException exception) {
-                throw new IllegalStateException(exception);
+                throw new IllegalStateException(
+                    "PrankControl: Tastenregistrierung fehlgeschlagen",
+                    exception
+                );
             }
-
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException(exception);
         }
+
+        throw new IllegalStateException(
+            "PrankControl: Keine kompatible KeyBinding-Konstruktion gefunden"
+        );
     }
 
     public static PrankConfig getConfig() {
