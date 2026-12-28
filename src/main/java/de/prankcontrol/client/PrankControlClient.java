@@ -40,7 +40,9 @@ public final class PrankControlClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (firstPromptPending &&
                 client.currentScreen instanceof TitleScreen) {
+
                 firstPromptPending = false;
+
                 client.setScreen(
                     new PrankConsentScreen(client.currentScreen)
                 );
@@ -49,6 +51,7 @@ public final class PrankControlClient implements ClientModInitializer {
             while (settingsKey.wasPressed()) {
                 if (!(client.currentScreen instanceof PrankBlackScreen)
                     && !(client.currentScreen instanceof PrankFreezeFrameScreen)) {
+
                     client.setScreen(
                         new PrankConsentScreen(client.currentScreen)
                     );
@@ -72,6 +75,7 @@ public final class PrankControlClient implements ClientModInitializer {
     }
 
     private static KeyBinding createSettingsKey() {
+
         for (Constructor<?> constructor :
             KeyBinding.class.getConstructors()) {
 
@@ -106,12 +110,15 @@ public final class PrankControlClient implements ClientModInitializer {
                 );
 
             } catch (ReflectiveOperationException error) {
-                throw new IllegalStateException(error);
+                throw new IllegalStateException(
+                    "PrankControl: Tasteneinstellung fehlgeschlagen.",
+                    error
+                );
             }
         }
 
         throw new IllegalStateException(
-            "PrankControl: KeyBinding konnte nicht registriert werden."
+            "PrankControl: Keine kompatible Taste gefunden."
         );
     }
 
@@ -120,7 +127,9 @@ public final class PrankControlClient implements ClientModInitializer {
     }
 
     public static boolean isEnabled() {
-        return config != null && config.asked && config.enabled;
+        return config != null
+            && config.asked
+            && config.enabled;
     }
 
     public static void enable(String relayUrl) {
@@ -180,6 +189,7 @@ public final class PrankControlClient implements ClientModInitializer {
         client.execute(() -> {
             if (client.currentScreen instanceof PrankBlackScreen
                 || client.currentScreen instanceof PrankFreezeFrameScreen) {
+
                 client.setScreen(null);
             }
         });
