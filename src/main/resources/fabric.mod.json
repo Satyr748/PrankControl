@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "prankcontrol",
+  "version": "${version}",
+  "name": "PrankControl Client",
+  "description": "Opt-in client-side visual effects controlled through a separate relay service.",
+  "authors": ["PrankControl"],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "de.prankcontrol.client.PrankControlClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "${minecraft_version}",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}

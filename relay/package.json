@@ -1,0 +1,13 @@
+{
+  "name": "prankcontrol-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Separate relay for opted-in PrankControl client mods and the Windows dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  }
+}

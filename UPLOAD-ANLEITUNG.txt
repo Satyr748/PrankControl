@@ -1,0 +1,15 @@
+GITHUB-UPLOAD
+==============
+
+1. Repository auf GitHub öffnen.
+2. Add file -> Upload files.
+3. Alle Inhalte aus diesem Ordner hineinziehen.
+4. Prüfen, dass .github/workflows/build.yml mit hochgeladen wurde.
+5. Commit changes.
+6. Actions öffnen und Build-Ergebnisse abwarten.
+
+WICHTIG:
+- Das ist die CLIENT-ONLY-Version. Sie gehört nur in den Mods-Ordner der Spieler.
+- Der separate Relay-Dienst ist KEIN Minecraft-Server-Plugin.
+- Die Spieler müssen im Zustimmungsfenster bewusst aktivieren.
+- ESC beendet den schwarzen Bildschirm jederzeit lokal.

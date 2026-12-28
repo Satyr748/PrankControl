@@ -1,0 +1,5 @@
+# Beispiel für Caddy mit automatischem TLS-Zertifikat.
+# Ersetze relay.example.net durch deine eigene Domain.
+relay.example.net {
+    reverse_proxy 127.0.0.1:8787
+}
