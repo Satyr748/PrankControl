@@ -15,6 +15,7 @@ import org.lwjgl.glfw.GLFW;
 import java.lang.reflect.Constructor;
 
 public final class PrankControlClient implements ClientModInitializer {
+
     private static PrankConfig config;
     private static KeyBinding settingsKey;
     private static boolean firstPromptPending;
@@ -31,7 +32,7 @@ public final class PrankControlClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
             firstPromptPending = !config.asked;
 
-            if (config.asked && config.enabled) {
+            if (isEnabled()) {
                 RelayClient.connect(config.relayUrl);
             }
         });
@@ -46,12 +47,15 @@ public final class PrankControlClient implements ClientModInitializer {
             }
 
             while (settingsKey.wasPressed()) {
-                client.setScreen(
-                    new PrankConsentScreen(client.currentScreen)
-                );
+                if (!(client.currentScreen instanceof PrankBlackScreen)
+                    && !(client.currentScreen instanceof PrankFreezeFrameScreen)) {
+                    client.setScreen(
+                        new PrankConsentScreen(client.currentScreen)
+                    );
+                }
             }
 
-            if (config.asked && config.enabled) {
+            if (isEnabled()) {
                 reconnectTicks++;
 
                 if (reconnectTicks >= 200) {
@@ -69,7 +73,7 @@ public final class PrankControlClient implements ClientModInitializer {
 
     private static KeyBinding createSettingsKey() {
         for (Constructor<?> constructor :
-                KeyBinding.class.getConstructors()) {
+            KeyBinding.class.getConstructors()) {
 
             Class<?>[] params = constructor.getParameterTypes();
 
@@ -84,10 +88,8 @@ public final class PrankControlClient implements ClientModInitializer {
                 Object category;
 
                 if (params[3] == String.class) {
-                    // Minecraft 1.21.x mit alter Kategorie
                     category = "category.prankcontrol";
                 } else {
-                    // Neuere Kategorie ohne hart codierte Klassennamen
                     Constructor<?> categoryConstructor =
                         params[3].getConstructor(Identifier.class);
 
@@ -103,21 +105,22 @@ public final class PrankControlClient implements ClientModInitializer {
                     category
                 );
 
-            } catch (ReflectiveOperationException exception) {
-                throw new IllegalStateException(
-                    "PrankControl: Tastenregistrierung fehlgeschlagen",
-                    exception
-                );
+            } catch (ReflectiveOperationException error) {
+                throw new IllegalStateException(error);
             }
         }
 
         throw new IllegalStateException(
-            "PrankControl: Keine kompatible KeyBinding-Konstruktion gefunden"
+            "PrankControl: KeyBinding konnte nicht registriert werden."
         );
     }
 
     public static PrankConfig getConfig() {
         return config;
+    }
+
+    public static boolean isEnabled() {
+        return config != null && config.asked && config.enabled;
     }
 
     public static void enable(String relayUrl) {
@@ -136,7 +139,7 @@ public final class PrankControlClient implements ClientModInitializer {
         config.save();
 
         RelayClient.disconnect();
-        closeBlackScreen();
+        closeActiveEffect();
     }
 
     public static void markDeclined() {
@@ -148,24 +151,35 @@ public final class PrankControlClient implements ClientModInitializer {
     }
 
     public static void openBlackScreen() {
-        if (config == null || !config.enabled) {
-            return;
-        }
+        if (!isEnabled()) return;
 
         MinecraftClient client = MinecraftClient.getInstance();
 
         client.execute(() -> {
-            if (config.enabled) {
+            if (isEnabled()) {
                 client.setScreen(new PrankBlackScreen());
             }
         });
     }
 
-    public static void closeBlackScreen() {
+    public static void openFreezeFrame() {
+        if (!isEnabled()) return;
+
         MinecraftClient client = MinecraftClient.getInstance();
 
         client.execute(() -> {
-            if (client.currentScreen instanceof PrankBlackScreen) {
+            if (isEnabled()) {
+                PrankFreezeFrameScreen.captureAndShow(client);
+            }
+        });
+    }
+
+    public static void closeActiveEffect() {
+        MinecraftClient client = MinecraftClient.getInstance();
+
+        client.execute(() -> {
+            if (client.currentScreen instanceof PrankBlackScreen
+                || client.currentScreen instanceof PrankFreezeFrameScreen) {
                 client.setScreen(null);
             }
         });
